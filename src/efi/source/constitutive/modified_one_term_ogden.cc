@@ -26,11 +26,18 @@
 #include <efi/constitutive/modified_one_term_ogden.h>
 #include <efi/lac/tensor_shape.h>
 #include <efi/factory/registry.h>
-
+#include <cmath>
+#include <deal.II/algorithms/general_data_storage.h>
 
 namespace efi {
 
 
+namespace
+{
+    // true : Psi_0 = J_g * Psi(Fe)  (growth adds mass, standard assumption)
+    // false: Psi_0 = Psi(Fe)        (mass conserved)
+    constexpr bool growth_adds_mass = true;
+}
 
 //ResidualLinearization version
 template<int dim>
@@ -78,29 +85,30 @@ evaluate (ScratchData<dim> &scratch_data) const
    // a potential their tangent is symmetric.
    // 1/lambda[b]*(d(principal_S[a])/d(lambda[b]))
    SymmetricTensor<2,dim,ad_type> lambda_inv_dprincipal_S_dlambda;
+   // Isotropic growth: F = Fe*Fg, Fg = (1+g) I, for materials with
+   // "set growth = true" in the parameter file (tumor/edema regions).
+   (void) material;
+   const bool   is_growing = this->growing;
+   const double g          = is_growing ? ScratchDataTools::get_load (scratch_data) : 0.0;
+
+   AssertThrow (1.0 + g > 0.0, ExcMessage ("Growth coefficient must satisfy 1+g > 0."));
+
+   const double inv_growth_stretch = 1.0 / (1.0 + g);
+   const double J_g = growth_adds_mass ? std::pow (1.0 + g, double(dim)) : 1.0;
+
+   // Store g so the postprocessor can use it.
+   ScratchDataTools::get_tmp_history_data (scratch_data).template
+       add_or_overwrite_copy ("growth_coefficient", g);
+
+   Tensor<2,dim,ad_type> Fe;
+
    // Loop over the quadrature points.
    for (unsigned int q = 0; q < n_q_points; ++q)
    {
-      // Apply multiplicative growth for tumor materials (28 and 29)
-      // Use'load' scalar as isotropic growth coefficient g
-      // such that F = Fe * Fg, with Fg = (1+g) I  -> Fe = F * Fg^{-1}
-        const double gcoef = ScratchDataTools::get_load (scratch_data);
-        if (material == 332 || material == 333)
-        {
-            const ad_type one_over_g = 1.0/(1.0 + static_cast<ad_type>(gcoef));
-            const Tensor<2,dim,ad_type> Fg_inv = one_over_g * StandardTensors<dim>::I;
-            F [q] = (StandardTensors<dim>::I + Grad_u[q]) * Fg_inv;
-        }
-        else
-        {
-            F [q] = (StandardTensors<dim>::I + Grad_u[q]);
-        }
+       F [q] = StandardTensors<dim>::I + Grad_u[q];   // TOTAL F, needed by the cell worker
+       Fe    = inv_growth_stretch * F[q];             // elastic part
 
-
-
-       // Compute the eigenvalues and -vectors of b = F*F^T.
-       // By default ql_implicit_shifts algorithm is used.
-       eigen_b = eigenvectors(symmetrize (F[q] * transpose(F[q])));
+       eigen_b = eigenvectors(symmetrize (Fe * transpose(Fe)));
 
        // Calculate the principal stretches (of F),
        // the isochoric principal stresses and the
@@ -196,7 +204,9 @@ evaluate (ScratchData<dim> &scratch_data) const
            for(unsigned int j = i; j < dim; ++j)
                for(unsigned int k = 0; k < dim; ++k)
                    for(unsigned int l = k; l< dim; ++l)
-                       cc[q][i][j][k][l] = A_aux[i][j][k][l];
+                       cc[q][i][j][k][l] = J_g * A_aux[i][j][k][l];
+
+       tau[q] *= J_g;
    }//q
 
 
@@ -264,10 +274,24 @@ get_data_interpretation () const
             create_data_interpretation<Tensor<0,dim,scalar_type>>("hydrostatic_stress",position));
     position += data_interpretation.back().n_components();
 
+// START - ADDED FOR APPARENT SHEAR MODULUS    
+    data_interpretation.push_back (
+            create_data_interpretation<Tensor<0,dim,scalar_type>>("apparent_shear_modulus",position));
+    position += data_interpretation.back().n_components();
+// END - ADDED FOR APPARENT SHEAR MODULUS    
+
     data_interpretation.push_back (
             create_data_interpretation<Tensor<0,dim,scalar_type>>("von_mises",position));
     position += data_interpretation.back().n_components();
     
+    
+    data_interpretation.push_back (
+            create_data_interpretation<Tensor<0,dim,scalar_type>>("mu",position));
+    position += data_interpretation.back().n_components();
+
+    data_interpretation.push_back (
+            create_data_interpretation<Tensor<0,dim,scalar_type>>("alpha",position));
+    position += data_interpretation.back().n_components();
 
     
     // data_interpretation.push_back (
@@ -284,7 +308,7 @@ void
 ModifiedOneTermOgden<dim>::
 evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input_data,
                        std::vector<dealii::Vector<double>> &computed_quantities,
-                       const dealii::GeneralDataStorage *) const
+                       const dealii::GeneralDataStorage *history_data) const
 {
     using namespace dealii;
 
@@ -292,11 +316,13 @@ evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input
 
     // deformation gradient
     Tensor<2,dim,double> F;
-    Tensor<2,dim> identity;
-    identity = 0.;
-    identity[0][0] = 1.0;
-    identity[1][1] = 1.0;
-    identity[2][2] = 1.0;
+    double g = 0.0;
+    if (history_data != nullptr
+        && history_data->stores_object_with_name ("growth_coefficient"))
+        g = history_data->template get_object_with_name<double> ("growth_coefficient");
+
+    const double inv_growth_stretch = 1.0 / (1.0 + g);
+    // No J_g here: the output reports the Cauchy stress sigma = tau_e / Je.
 
     std::array<double,dim> lambda; // principal stretches
 
@@ -321,8 +347,6 @@ evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input
         // computed_quantities_ptr += Utilities::pow (dim,2);
         
 
-        // Lagranigan strain
-        Tensor<2,dim,double> E;
         // computed_quantities_ptr += Utilities::pow (dim,2);
         
 
@@ -342,6 +366,11 @@ evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input
 
         TensorShape<0,dim,double> hydrostatic_stress (computed_quantities_ptr);
         computed_quantities_ptr += Utilities::pow (dim,0);
+        
+// START - ADDED FOR APPARENT SHEAR MODULUS    
+        TensorShape<0,dim,double> apparent_shear_modulus (computed_quantities_ptr);
+        computed_quantities_ptr += Utilities::pow (dim,0);
+// END  - ADDED FOR APPARENT SHEAR MODULUS    
 
 
         // TensorShape<0,dim,double> norm_stress (computed_quantities_ptr);
@@ -354,7 +383,6 @@ evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input
             F [i][i] += 1.0;
         }
 
-        E = 0.5*(transpose(F)*F-identity);     
 
         // auto eigen_E = eigenvectors(symmetrize(0.5*(transpose(F)*F-identity)));
         // max_principal_strain = eigen_E[0].first;
@@ -362,7 +390,8 @@ evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input
         // min_principal_strain = eigen_E[2].first;
         // max_shear_strain = max_principal_strain - min_principal_strain;
 
-        auto eigen_b = eigenvectors(symmetrize(F*transpose(F)));
+        const Tensor<2,dim,double> Fe = inv_growth_stretch * F;
+        auto eigen_b = eigenvectors(symmetrize(Fe*transpose(Fe)));
 
         // Calculate the principal stretches (of F),
         // the isochoric principal stresses and the
@@ -373,26 +402,64 @@ evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input
         max_principal_stretch = lambda[0];
         med_principal_stretch = lambda[1];
         min_principal_stretch = lambda[dim-1];
-        max_shear = (std::max({lambda[0],lambda[1],lambda[2]}) - std::min({lambda[0],lambda[1],lambda[2]}));
+        max_shear = lambda[0] - lambda[dim-1];   // eigenvalues are sorted descending
         
         this->compute_principal_stresses(lambda,principal_stresses_iso,principal_stresses_vol);
+  
+// START - ADDED FOR APPARENT SHEAR MODULUS    
+
+        // --- Apparent (secant) shear modulus --------------------------------
+        std::array<double,dim> tau_iso;
+        for (unsigned int a = 0; a < dim; ++a)
+            tau_iso[a] = lambda[a]*principal_stresses_iso[a];
+
+        auto secant_mu = [&](unsigned int a, unsigned int b) -> double
+        {
+            const double d_eps = std::log(lambda[a]) - std::log(lambda[b]);
+            if (std::fabs(d_eps) > 1e-6)
+                return 0.5*(tau_iso[a]-tau_iso[b])/d_eps;
+
+        // Near-degenerate stretches: regularize with a tiny, ISOCHORIC-consistent
+        // perturbation (both axes shifted oppositely) rather than a single-axis
+        // shift, which would spuriously change J and bias the isochoric split.
+        std::array<double,dim> lambda_pert = lambda;
+        lambda_pert[a] *= 1.0001;
+        lambda_pert[b] *= (1.0/1.0001);   // keeps lambda_a * lambda_b unchanged -> J unchanged to higher order
+
+        Tensor<1,dim,double> stress_iso_pert, stress_vol_pert;
+        this->compute_principal_stresses (lambda_pert,stress_iso_pert,stress_vol_pert);
+
+        const double tau_a_pert = lambda_pert[a]*stress_iso_pert[a];
+        const double tau_b_pert = lambda_pert[b]*stress_iso_pert[b];
+        const double d_eps_pert = std::log(lambda_pert[a]) - std::log(lambda_pert[b]);
+        return 0.5*(tau_a_pert - tau_b_pert)/d_eps_pert;
+        };
+
+// END   - ADDED FOR APPARENT SHEAR MODULUS           
+
+        double mu_sum = 0.;
+        unsigned int n_pairs = 0;
+        for (unsigned int a = 0; a < dim; ++a)
+            for (unsigned int b = a+1; b < dim; ++b, ++n_pairs)
+                mu_sum += secant_mu(a,b);
+        apparent_shear_modulus = mu_sum / n_pairs;
+
+        // Cauchy stress sigma = tau_e / Je (stored in 'tau' below).
+        double Je = 1.0;
+        for (unsigned int a = 0; a < dim; ++a)
+            Je *= lambda[a];
 
         tau = 0;
         for (unsigned int a = 0; a < dim; ++a)
-            {tau += lambda[a]*(principal_stresses_iso[a]+principal_stresses_vol[a])
-                *outer_product(eigen_b[a].second,eigen_b[a].second);
+            tau += (lambda[a]*(principal_stresses_iso[a]+principal_stresses_vol[a]) / Je)
+                 * outer_product(eigen_b[a].second,eigen_b[a].second);
 
-            // accumulated_stress += symmetrize(lambda[a]*(principal_stresses_iso[a]+principal_stresses_vol[a])
-            //      *outer_product(eigen_b[a].second,eigen_b[a].second));
-            }
         double tr_tau = 0.0;
         for (unsigned int i = 0; i < dim; ++i) tr_tau += tau[i][i];
         hydrostatic_stress = tr_tau / static_cast<double>(dim);
-        von_mises_tmp += std::sqrt(0.5*(  std::pow((tau[0][0] - tau[1][1]),2) + 
-                                                std::pow((tau[1][1] - tau[2][2]),2) + 
-                                                std::pow((tau[2][2] - tau[0][0]),2))
-                                        +3*(    std::pow(tau[0][1],2) + std::pow(tau[1][2],2) + std::pow(tau[2][0],2))
-                                        );
+        von_mises_tmp += std::sqrt(1.5) * deviator(symmetrize(tau)).norm();
+        
+        
         // accumulated_stress += tau;
         // stress_norm = tau.norm();
     }
@@ -406,6 +473,7 @@ evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input
     pos += Utilities::pow (dim,0); // min_principal_stretch
     pos += Utilities::pow (dim,0); // max_shear
     pos += Utilities::pow (dim,0); // hydrostatic_stress 
+    pos += Utilities::pow (dim,0); // apparent_shear_modulus
     for (unsigned int q=0; q<input_data.solution_values.size(); ++q)
     {
         double *computed_quantities_ptr = std::addressof(computed_quantities[q][0]) + pos;
@@ -413,6 +481,19 @@ evaluate_vector_field (const dealii::DataPostprocessorInputs::Vector<dim> &input
         computed_quantities_ptr += Utilities::pow (dim,0);
         von_mises = 0;
         von_mises = von_mises_tmp;
+    }
+    
+    int pos_mat = pos + Utilities::pow (dim,0); // skip past von_mises
+    for (unsigned int q=0; q<input_data.solution_values.size(); ++q)
+    {
+        double *computed_quantities_ptr = std::addressof(computed_quantities[q][0]) + pos_mat;
+        TensorShape<0,dim,double> mu_out (computed_quantities_ptr);
+        computed_quantities_ptr += Utilities::pow (dim,0);
+        TensorShape<0,dim,double> alpha_out (computed_quantities_ptr);
+        computed_quantities_ptr += Utilities::pow (dim,0);
+
+        mu_out    = this->mu;
+        alpha_out = this->alpha;
     }
 
     // norm_stress = (accumulated_stress / input_data.solution_values.size()).norm();

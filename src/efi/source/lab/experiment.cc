@@ -156,7 +156,7 @@ parse_input (std::string const &filename)
         std::ofstream output_json (path_json);
 
         AssertThrow (output_txt.is_open(), ExcFileNotOpen(path_prm));
-        AssertThrow (output_txt.is_open(), ExcFileNotOpen(path_json));
+        AssertThrow (output_json.is_open(), ExcFileNotOpen(path_json));
 
         // write the copies of the input parameter
         // file in *txt and *.json format to the

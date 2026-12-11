@@ -152,6 +152,11 @@ private:
 
     /// Empirical coefficient.
     scalar_type beta;
+
+    /// If true, this material grows isotropically with F = Fe*Fg,
+    /// Fg = (1+g) I, where g is the load from the growth protocol.
+    /// Set per material in the parameter file ("set growth = true").
+    bool growing;
 };
 
 
@@ -168,7 +173,8 @@ ModifiedOneTermOgden(const std::string &subsection_name,
 :
     ConstitutiveBase<dim>(subsection_name,unprocessed_input),
     kappa(1.),
-    beta(1.)
+    beta(1.),
+    growing(false)
 {
     efilog(Verbosity::verbose) << "New ModifiedOneTermOgden constitutive "
                                   "model created ("
@@ -190,6 +196,9 @@ declare_parameters (dealii::ParameterHandler &prm)
     prm.declare_entry ("mu", "0.7e3", Patterns::Double(0));
     prm.declare_entry ("poisson ratio", "0.45", Patterns::Double(0));
     prm.declare_entry ("empirical coefficient", "-2.", Patterns::Double());
+    prm.declare_entry ("growth", "false", Patterns::Bool(),
+                       "If true, this material grows isotropically "
+                       "(F = Fe*Fg, Fg = (1+g) I).");
 
     efilog(Verbosity::verbose) << "ModifiedOneTermOgden constitutive model "
                                   "finished declaring parameters."
@@ -211,6 +220,12 @@ parse_parameters (dealii::ParameterHandler &prm)
     double nu = prm.get_double ("poisson ratio");
     this->kappa = 2*this->mu*(1.0+nu)/3.0/(1.0-2.0*nu);
     this->beta  = prm.get_double ("empirical coefficient");
+    this->growing = prm.get_bool ("growth");
+
+    if (this->growing)
+        efilog(Verbosity::quiet) << "Growing material (mu = "
+                                 << this->mu << ", alpha = " << this->alpha
+                                 << ")" << std::endl;
 
     efilog(Verbosity::verbose) << "kappa value: "
                                << kappa

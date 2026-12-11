@@ -330,6 +330,7 @@ create_triangulation (dealii::Triangulation<dim> &tria)
                                     << path_inp
                                     << ">" << std::endl;
         std::ifstream istream(path_inp);
+        AssertThrow (istream.is_open(), ExcFileNotOpen(path_inp));
         dealii::GridIn<dim> gridIn;
         gridIn.attach_triangulation(tria);
         gridIn.read_ucd(istream);

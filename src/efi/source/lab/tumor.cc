@@ -318,12 +318,10 @@ run (Sample<dim> &sample)
                 // output arrays.
                 if (refinement_lvl == 0)
                 {
-                    // // Write to data arrays
-                    // times.push_back (time);
-                    // displacements.push_back (input.data[step].second);
-                    // forces.push_back (
-                    //         Utilities::MPI::sum(force[translation_axis],
-                    //                             this->mpi_communicator));
+                    times.push_back (time);
+                    displacements.push_back (amount_of_growth);
+                    forces.push_back (
+                        Utilities::MPI::sum (force, this->mpi_communicator).norm());
                 }
 
                 if (refinement_lvl > 0)
