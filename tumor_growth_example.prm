@@ -1,0 +1,261 @@
+subsection experiment
+  set reset = false
+
+  # growth protocol: CSV with columns time, displacement (= growth coefficient g)
+  subsection testing_device@[type=tumor,instance=1]
+    set input files = growth_VDT20.csv
+    set column name displacement = displacement
+  end
+
+  subsection sample
+
+    subsection finite element
+      set polynomial degree = 1
+    end
+
+    subsection quadrature
+      set quadrature type = gauss
+      set quadrature points per space direction = auto
+    end
+
+    # UCD mesh; faces with boundary id 400 or 300 are fixed
+    subsection geometry@[type=import]
+      set inpFile = brain_with_tumor.inp
+    end
+
+    # ===== brain regions (no growth) =====
+    # Corona radiata (2)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=2]
+      set mu = 87.58e-6
+      set alpha = -19.08
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Cortex (1011)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=1011]
+      set mu = 175.21e-6
+      set alpha = -16.72
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Cortex (1024)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=1024]
+      set mu = 175.21e-6
+      set alpha = -16.72
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Cortex (1028)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=1028]
+      set mu = 175.21e-6
+      set alpha = -16.72
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Cortex (1030)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=1030]
+      set mu = 175.21e-6
+      set alpha = -16.72
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Cortex (1035)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=1035]
+      set mu = 175.21e-6
+      set alpha = -16.72
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Cerebellum (7)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=7]
+      set mu = 115.36e-6
+      set alpha = -18.79
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Basal ganglia (11)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=11]
+      set mu = 169.67e-6
+      set alpha = -15.05
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Basal ganglia (12)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=12]
+      set mu = 169.67e-6
+      set alpha = -15.05
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Basal ganglia (13)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=13]
+      set mu = 169.67e-6
+      set alpha = -15.05
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Hippocampus (17)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=17]
+      set mu = 129.96e-6
+      set alpha = -13.09
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Amygdala (18)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=18]
+      set mu = 193.34e-6
+      set alpha = -14.16
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Corpus callosum (251)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=251]
+      set mu = 37.64e-6
+      set alpha = -13.72
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Midbrain / thalamus (173)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=173]
+      set mu = 137.67e-6
+      set alpha = -15.15
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Midbrain / thalamus (10)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=10]
+      set mu = 137.67e-6
+      set alpha = -15.15
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Brainstem (174)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=174]
+      set mu = 118.06e-6
+      set alpha = -19.59
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Brainstem (175)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=175]
+      set mu = 118.06e-6
+      set alpha = -19.59
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # ===== tumor (growing) =====
+    # Tumor core (28)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=28]
+      set mu = 74.43e-6
+      set alpha = -19.08
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = true
+    end
+
+    # Edema (29)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=29]
+      set mu = 85.41e-6
+      set alpha = -19.08
+      set poisson ratio = 0.49
+      set empirical coefficient = -2.
+      set growth = true
+    end
+
+    # Patient-specific (BraTS) models instead: necrotic core 331 (growth = false),
+    # edema 332 (growth = true), enhancing core 333 (growth = true)
+
+    # ===== CSF and ventricles =====
+    # CSF (24)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=24]
+      set mu = 10e-6
+      set alpha = -1
+      set poisson ratio = 0.45
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Ventricles (4)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=4]
+      set mu = 10e-6
+      set alpha = -1
+      set poisson ratio = 0.45
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # ===== dura: tentorium (721) and falx (821) =====
+    # thickness-adjusted shear modulus: 0.47 MPa * 0.91 mm / 2 mm = 0.214 MPa
+    # model without dura: give 721 and 821 the CSF parameters instead
+    # Tentorium (721)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=721]
+      set mu = 0.214
+      set alpha = 0.79
+      set poisson ratio = 0.45
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    # Falx (821)
+    subsection constitutive@[type=modified_one_term_ogden,instance=1,material_id=821]
+      set mu = 0.214
+      set alpha = 0.79
+      set poisson ratio = 0.45
+      set empirical coefficient = -2.
+      set growth = false
+    end
+
+    subsection nonlinear_solver_control
+      set maximum number of iterations = 15
+      set absolute tolerance = 1e-8
+      set relative tolerance = 1e-7
+      set linear solver type = CG
+    end
+
+  end
+end
+
+subsection global
+  set input directory  = /path/to/input
+  set output directory = /path/to/output
+  set output filename  = tumor_growth
+  set paraview output  = true
+  set move mesh        = false
+  # options: quiet|normal|verbose|very verbose|debug
+  set verbosity console = normal
+  set verbosity logfile = normal
+end
